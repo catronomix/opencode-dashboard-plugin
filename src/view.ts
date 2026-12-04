@@ -155,6 +155,38 @@ export function resolveExitTarget(previous: string | undefined, tabs: readonly T
   return tabs.find((tab) => tab.active)?.sessionID ?? tabs[0]?.sessionID
 }
 
+/**
+ * The part of a session the family walk needs. The host store only holds the
+ * sessions it has loaded itself (open tabs, plus their direct children at most),
+ * so a subagent family has to be pulled in parent by parent.
+ */
+export interface FamilySession {
+  readonly id: string
+  readonly parentID?: string | undefined
+}
+
+/**
+ * Sessions still missing from the dashboard: every visible root first, then any
+ * loaded session whose parent was already walked. Walking a session fetches its
+ * children, so a later call returns them; `walked` is the caller's record of
+ * what has been fetched and keeps the walk finite.
+ */
+export function familyBatch(
+  roots: readonly string[],
+  sessions: readonly FamilySession[],
+  walked: ReadonlySet<string>,
+): string[] {
+  const pending = new Set<string>()
+  for (const id of roots) if (!walked.has(id)) pending.add(id)
+  const visible = new Set(roots)
+  for (const session of sessions) {
+    if (walked.has(session.id)) continue
+    const parentID = session.parentID
+    if (parentID ? walked.has(parentID) : visible.has(session.id)) pending.add(session.id)
+  }
+  return [...pending]
+}
+
 /** Flattens a subagent tree into indented lines with box-drawing connectors. */
 export function flattenTree(nodes: readonly TreeNode[], depth = 0, prefix = ""): TreeLine[] {
   const lines: TreeLine[] = []

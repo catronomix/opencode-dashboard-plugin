@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 
 import { createMatrixField, createNoiseField, createSkyField, createSweepField, palette, Perlin, readable, SAVER_FLOOR } from "../src/palette.ts"
-import { flattenTree, formatAge, formatCost, formatTokens, formatClock, isEmptyAfterClose, padEnd, resolveCloseTarget, resolveExitTarget, truncate, type SubVM } from "../src/view.ts"
+import { familyBatch, flattenTree, formatAge, formatCost, formatTokens, formatClock, isEmptyAfterClose, padEnd, resolveCloseTarget, resolveExitTarget, truncate, type SubVM } from "../src/view.ts"
 import { ATTENTION_RANK, buildRows, cardHeight, cardLeft, cardWidths, clampOffsets, contentSize, DETAIL_ROWS, HEADER_ROWS, hitTest, SCREENSAVER_LOOKS, saverLookOf, treeRowHeight, treeRowTop, type CardVM, type Layout, type Palette } from "../src/render.ts"
 import { DEFAULT_CONFIG, DEFAULT_WIDTH, MAX_WIDTH, MIN_WIDTH, configPath, parseConfig } from "../src/config.ts"
 
@@ -478,6 +478,40 @@ test("isEmptyAfterClose recognises the list left by the last close", () => {
   assert.equal(isEmptyAfterClose([{ sessionID: "ses_a" }, { sessionID: "ses_b" }], "ses_a"), false)
   // Even a list where the target is already gone but another tab remains.
   assert.equal(isEmptyAfterClose([{ sessionID: "ses_b" }], "ses_a"), false)
+})
+
+test("familyBatch walks the visible roots and then every loaded child", () => {
+  const sessions = [
+    { id: "ses_root" },
+    { id: "ses_lead", parentID: "ses_root" },
+    { id: "ses_a", parentID: "ses_lead" },
+    { id: "ses_a1", parentID: "ses_a" },
+    { id: "ses_elsewhere" },
+    { id: "ses_orphan_child", parentID: "ses_unknown" },
+  ]
+  // Nothing walked yet: only the visible roots are queued, never every root the
+  // host happens to know (ses_elsewhere is not on the dashboard).
+  assert.deepEqual(familyBatch(["ses_root"], sessions, new Set()), ["ses_root"])
+  // After the root, its loaded child is next.
+  assert.deepEqual(familyBatch(["ses_root"], sessions, new Set(["ses_root"])), ["ses_lead"])
+  // Walking continues down the tree, one parent at a time.
+  assert.deepEqual(familyBatch(["ses_root"], sessions, new Set(["ses_root", "ses_lead"])), ["ses_a"])
+  // A session whose parent was never walked (unknown to the store) stays hidden.
+  const walked = new Set(["ses_root", "ses_lead", "ses_a", "ses_a1"])
+  assert.deepEqual(familyBatch(["ses_root"], sessions, walked), [])
+})
+
+test("familyBatch adopts subagents the host learns after the first walk", () => {
+  const walked = new Set(["ses_root", "ses_lead"])
+  // A running lead spawns another agent: the host loads it, the parent is known.
+  const sessions = [
+    { id: "ses_root" },
+    { id: "ses_lead", parentID: "ses_root" },
+    { id: "ses_new", parentID: "ses_lead" },
+  ]
+  assert.deepEqual(familyBatch(["ses_root"], sessions, walked), ["ses_new"])
+  // A second dashboard root is walked even when the first one is complete.
+  assert.equal(familyBatch(["ses_root", "ses_other"], sessions, walked).includes("ses_other"), true)
 })
 
 test("resolveExitTarget prefers the previous tab, else the active one, else home", () => {

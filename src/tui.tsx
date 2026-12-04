@@ -5,7 +5,7 @@ import { appendFileSync } from "node:fs"
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js"
 
 import { buildRows, cardHeight, cardLeft, cardWidths, clampOffsets, HEADER_ROWS, hitTest, SCREENSAVER_LOOKS, treeRowHeight, treeRowTop, type CardVM, type Layout, type Palette, type Row, type ViewModel } from "./render.ts"
-import { flattenTree, formatAge, formatCost, formatTokens, isEmptyAfterClose, resolveCloseTarget, resolveExitTarget, type AttentionKind, type SubVM, type TreeNode } from "./view.ts"
+import { familyBatch, flattenTree, formatAge, formatCost, formatTokens, isEmptyAfterClose, resolveCloseTarget, resolveExitTarget, type AttentionKind, type SubVM, type TreeNode } from "./view.ts"
 import { loadConfig } from "./config.ts"
 import type { RGB } from "./palette.ts"
 import { ATTENTION_RANK, ATTENTION_WORD } from "./render.ts"
@@ -336,6 +336,67 @@ function Dashboard(props: DashboardProps) {
       for (const session of extras) next.push({ id: session.id })
     }
     return next
+  })
+
+  // The host store only holds what it has loaded itself: open tabs and, at
+  // most, their direct children. A finished subagent family (a lead plus all the
+  // agents it spawned) therefore stays invisible. Walk the tree one parent at a
+  // time so every descendant ends up in the store, and adopt sessions the host
+  // learns later. Each session is walked once, which keeps the walk finite.
+  const walkedFamily = new Set<string>()
+  let walkingFamily = false
+  let familyDirty = false
+  // The published context type drops the `children` option; the host's session
+  // store accepts it and fetches every direct child of the session.
+  const sessionSync = context.data.session as unknown as {
+    sync(sessionID: string, options?: { children?: boolean }): Promise<void>
+  }
+
+  async function loadFamily() {
+    // A change that lands mid-walk must not be lost: remember it and drain again
+    // once the current pass finishes.
+    if (walkingFamily) {
+      familyDirty = true
+      return
+    }
+    walkingFamily = true
+    try {
+      do {
+        familyDirty = false
+        for (;;) {
+          const batch = familyBatch(
+            roots().map((root) => root.id),
+            context.data.session.list(),
+            walkedFamily,
+          )
+          if (!batch.length) break
+          // Sessions in one batch are independent, so load them together; the
+          // next round picks up the children they just brought in.
+          await Promise.all(
+            batch.map(async (sessionID) => {
+              // Recorded before the request: a session that fails to load must
+              // not be retried forever. The host keeps live events flowing.
+              walkedFamily.add(sessionID)
+              try {
+                await sessionSync.sync(sessionID, { children: true })
+              } catch (error) {
+                console.error(`session-dashboard: could not load subagents of ${sessionID}`, error)
+              }
+            }),
+          )
+        }
+      } while (familyDirty)
+    } finally {
+      walkingFamily = false
+      debug(`family walk: ${walkedFamily.size} walked, ${context.data.session.list().length} in store`)
+    }
+  }
+
+  // Re-run when the visible cards change or the host learns a session.
+  createEffect(() => {
+    roots()
+    context.data.session.list()
+    void loadFamily()
   })
 
   // Why a session in a visible family wants the user: a pending permission, an
