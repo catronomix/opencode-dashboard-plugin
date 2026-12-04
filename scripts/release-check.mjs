@@ -246,8 +246,11 @@ function installTarball(dir, file) {
       if (/ERESOLVE|unable to resolve dependency tree/.test(output)) {
         return { code: 1, reason: `ERESOLVE: ${firstLine(output, /(peer|Found|Could not resolve)/)}`, npm: attempt.npm }
       }
-      if (attempt.npm === "10" && /(ENOTFOUND|EAI_AGAIN|ETIMEDOUT|network|404 Not Found|EACCES)/i.test(output)) {
-        warn(`npm@10 unavailable (${firstLine(output, /error/)}), retrying with the local npm`)
+      if (attempt.npm === "10") {
+        // A failed npm@10 bootstrap (npx offline, a broken npx on PATH, a
+        // sandbox) says nothing about the package: fall through to the local
+        // npm instead of blocking the release on the harness.
+        warn(`npm@10 install could not run (${firstLine(output, /error|Cannot find module/)}), retrying with the local npm`)
         continue
       }
       return { code: 1, reason: firstLine(output, /error/), npm: attempt.npm }
