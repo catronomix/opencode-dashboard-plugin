@@ -1,3 +1,4 @@
+/** @jsxImportSource @opentui/solid */
 import { RGBA, StyledText, TextAttributes, type TextRenderable } from "@opentui/core"
 import { Plugin } from "@opencode/plugin/tui"
 import type { Context, Route } from "@opencode/plugin/tui/context"
