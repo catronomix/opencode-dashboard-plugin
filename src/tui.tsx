@@ -346,10 +346,47 @@ function Dashboard(props: DashboardProps) {
   const walkedFamily = new Set<string>()
   let walkingFamily = false
   let familyDirty = false
+  let disposed = false
+  // How many session reads the walk keeps in flight at once. A finished lead can
+  // have dozens of children; firing them all at once would burst the host.
+  const WALK_CONCURRENCY = 6
   // The published context type drops the `children` option; the host's session
-  // store accepts it and fetches every direct child of the session.
+  // store (@opencode/client's data layer) accepts it and fetches every direct
+  // child of the session.
   const sessionSync = context.data.session as unknown as {
     sync(sessionID: string, options?: { children?: boolean }): Promise<void>
+  }
+  // The dashboard is disposable: closing it mid-walk must stop the reads.
+  onCleanup(() => {
+    disposed = true
+  })
+
+  /** Loads one session's children; a transient failure gets one retry. */
+  async function walkSession(sessionID: string) {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        await sessionSync.sync(sessionID, { children: true })
+        break
+      } catch (error) {
+        if (attempt === 2) console.error(`session-dashboard: could not load subagents of ${sessionID}`, error)
+      }
+    }
+    // Recorded after the attempts: a session that keeps failing is skipped so
+    // the walk stays finite, while a one-off read heals by itself.
+    walkedFamily.add(sessionID)
+  }
+
+  async function drain(batch: readonly string[]) {
+    const queue = [...batch]
+    const worker = async () => {
+      for (;;) {
+        if (disposed) return
+        const sessionID = queue.shift()
+        if (sessionID === undefined) return
+        await walkSession(sessionID)
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(WALK_CONCURRENCY, queue.length) }, worker))
   }
 
   async function loadFamily() {
@@ -364,26 +401,14 @@ function Dashboard(props: DashboardProps) {
       do {
         familyDirty = false
         for (;;) {
+          if (disposed) return
           const batch = familyBatch(
             roots().map((root) => root.id),
             context.data.session.list(),
             walkedFamily,
           )
           if (!batch.length) break
-          // Sessions in one batch are independent, so load them together; the
-          // next round picks up the children they just brought in.
-          await Promise.all(
-            batch.map(async (sessionID) => {
-              // Recorded before the request: a session that fails to load must
-              // not be retried forever. The host keeps live events flowing.
-              walkedFamily.add(sessionID)
-              try {
-                await sessionSync.sync(sessionID, { children: true })
-              } catch (error) {
-                console.error(`session-dashboard: could not load subagents of ${sessionID}`, error)
-              }
-            }),
-          )
+          await drain(batch)
         }
       } while (familyDirty)
     } finally {
