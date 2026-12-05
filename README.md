@@ -20,7 +20,7 @@ precious token budget, so when idle you get treated to a groovy perlin noise
 animation. This plugin is entirely created and maintained with OpenCode,
 prompted with love.
 
-<img width="1844" height="682" alt="image" src="https://github.com/user-attachments/assets/5b1553f5-a112-48c8-a336-a9340a6465e0" />
+<img width="1900" height="1013" alt="image" src="https://github.com/user-attachments/assets/6998b6ab-b313-448a-bb94-6d542d9bc47e" />
 
 > **AI-generated.** This plugin was written almost entirely by an AI coding
 > agent (working under human direction and review). Treat it as such: read the
@@ -139,10 +139,9 @@ restarts. Any other key wakes the dashboard.
 | 3 | `sine sweep` | Soft horizontal band of drifting hue travelling down the screen |
 | 4 | `sparkling sky` | Random narrow grayscale glyphs fading gently in and out of the empty cells |
 
-The current look, its number and its name are shown in the header clock while
-the screensaver runs.
-
-<img width="1844" height="737" alt="image" src="https://github.com/user-attachments/assets/410f37a5-a679-4450-b6f1-43868bf7217b" />
+---
+<img width="1899" height="634" alt="image" src="https://github.com/user-attachments/assets/ae22693e-d6f5-49a6-8805-7ce7e31b4d78" />
+*Unfolded cards showing details for each subagent.*
 
 ## Settings
 
@@ -254,7 +253,8 @@ terminal; all animation and I/O live in `tui.tsx`.
 
 ---
 
-<img width="1855" height="788" alt="image" src="https://github.com/user-attachments/assets/d8b39ddb-c41a-4fbc-ade1-fc85ecddc1fe" />
+<img width="1897" height="1021" alt="image" src="https://github.com/user-attachments/assets/70c0a9c1-49de-436f-ab9f-cb28de09c4b0" />
+*Did I mention the screensavers?*
 
 ## Notes
 
