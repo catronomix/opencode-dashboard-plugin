@@ -92,6 +92,8 @@ export function checkNpmReadiness(pkg, context = {}) {
 
   if (pkg.files !== undefined && (!Array.isArray(pkg.files) || !pkg.files.length)) {
     failures.push("files is present but empty")
+  } else if (Array.isArray(pkg.files) && !allowlistsDist(pkg.files)) {
+    failures.push('files does not include "dist"; ship the compiled build, not src (PUBLISH-GUIDE §5)')
   }
 
   if (typeof readme === "string") {
@@ -150,6 +152,11 @@ export function readerFacingPackageSpecs(readme, name) {
   }
 
   return { sawInstall, pinned: [...pinned] }
+}
+
+/** True when the `files` allowlist names the build output directory. */
+function allowlistsDist(files) {
+  return files.some((entry) => typeof entry === "string" && entry.replace(/^\.\//, "").split("/")[0] === "dist")
 }
 
 /** True when a spec names this package, not a longer name that shares its prefix. */

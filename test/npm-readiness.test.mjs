@@ -15,7 +15,7 @@ const ready = {
   author: "Innocent Coppieters",
   repository: { type: "git", url: "git+https://github.com/catronomix/opencode-dashboard-plugin.git" },
   publishConfig: { access: "public" },
-  files: ["src", "README.md", "LICENSE"],
+  files: ["dist", "README.md", "LICENSE"],
 }
 
 const readme = [
@@ -62,6 +62,13 @@ test("a version that is not semver blocks the release", () => {
 
 test("an empty files allowlist blocks the release", () => {
   assert.match(check({ ...ready, files: [] }).failures.join("\n"), /files is present but empty/)
+})
+
+test("a files allowlist that does not name dist blocks the release", () => {
+  for (const files of [["src", "README.md", "LICENSE"], ["lib"], ["README.md"]]) {
+    assert.match(check({ ...ready, files }).failures.join("\n"), /files does not include "dist"/)
+  }
+  assert.deepEqual(check({ ...ready, files: ["./dist", "LICENSE"] }).failures, [])
 })
 
 test("keywords missing entirely and a missing opencode-plugin tag are distinct failures", () => {

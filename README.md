@@ -182,7 +182,8 @@ current release, `@next` follows the prerelease channel:
 }
 ```
 
-Then restart the TUI. The package ships its sources and resolves
+Then restart the TUI. The package ships the compiled `dist/` (server entry `.`
+→ `dist/index.js`, TUI entry `./tui` → `dist/tui.js`) and resolves
 `@opencode/plugin`, `@opentui/*` and `solid-js` from OpenCode's own runtime, so
 the plugin needs no `node_modules` of its own. `opencode plugin check` reports
 newer releases and `opencode plugin update` installs them. If you want a frozen
@@ -193,15 +194,16 @@ name bare so updates keep flowing.
 ### From source (development)
 
 OpenCode loads plugins from `~/.config/opencode/plugins/<name>/`.
-The installed copy is **source-only**: OpenCode resolves `@opencode/plugin`,
-`@opentui/*` and `solid-js` from its own runtime, so the plugin directory needs
-no `node_modules` (and a local copy would shadow the host's instances).
+The installed copy is **build output only**: `npm run deploy` builds `dist/` and
+copies it there. OpenCode resolves `@opencode/plugin`, `@opentui/*` and
+`solid-js` from its own runtime, so the plugin directory needs no `node_modules`
+(and a local copy would shadow the host's instances).
 
 ```bash
 git clone https://github.com/catronomix/opencode-dashboard-plugin.git opencode-session-dashboard
 cd opencode-session-dashboard
-npm install          # dev dependencies, for typecheck and tests only
-npm run deploy       # copies src/*.ts|tsx to ~/.config/opencode/plugins/session-dashboard
+npm install          # dev dependencies, for build, typecheck and tests
+npm run deploy       # tsup build, then copy dist/*.js to ~/.config/opencode/plugins/session-dashboard
 ```
 
 Then restart the TUI. `npm run deploy` wipes and replaces the target directory,
@@ -214,8 +216,9 @@ plugin ID fight over the same hooks.
 ```bash
 npm test         # node --test: dashboard rendering/layout/keys/screensavers + npm-readiness gate rules
 npm run typecheck  # tsc --noEmit
-npm run release-check  # pack + install the tarball the way a consumer does
-npm run deploy     # copy the sources into the live plugin directory
+npm run build      # tsup: src/index.ts + src/tui.tsx -> dist/ (gitignored)
+npm run release-check  # build, pack + install the tarball the way a consumer does
+npm run deploy     # build and copy dist/*.js into the live plugin directory
 ```
 
 The TUI half of a plugin has no console, so runtime diagnostics are appended to
@@ -226,7 +229,7 @@ written to disk.
 
 A behaviour change is only live once it is deployed: run `npm run deploy` after
 the checks pass, then confirm the installed copy really has the new code instead
-of trusting the exit code alone. Compare hashes of `src/` against
+of trusting the exit code alone. Compare hashes of `dist/` against
 `~/.config/opencode/plugins/session-dashboard/` (e.g. `Get-FileHash` on Windows,
 `sha256sum` elsewhere); every file must match. A running OpenCode TUI keeps the
 plugin it loaded at startup, so restart it to pick the change up. `npm run deploy`
@@ -242,10 +245,11 @@ is safe to repeat and never leaves stale files behind (it wipes the target first
 | `src/config.ts` | Settings file path, parsing and clamping (width, screensaver delay) |
 | `src/view.ts` | View types (including the attention kinds), tree flattening and the token/cost/age formatters |
 | `src/palette.ts` | Screensaver looks (noise, matrix, sine sweep, sparkling sky) and their truecolor LUTs |
-| `scripts/deploy.mjs` | Copy `src/*.ts|tsx` into the local plugin directory |
+| `scripts/deploy.mjs` | Copy the built `dist/*.js` into the local plugin directory |
 | `test/dashboard.test.ts` | Regression tests for layout, selection and screensaver |
 | `test/npm-readiness.test.mjs` | Rules for publishable metadata and version-agnostic README install text |
-| `scripts/release-check.mjs` | Consumer-side release gate (pack, install, metadata) |
+| `tsup.config.ts` | Build: `src/index.ts` + `src/tui.tsx` → `dist/` (Solid transform, peers external) |
+| `scripts/release-check.mjs` | Consumer-side release gate (build, pack, install, metadata) |
 | `test/bench.ts` | Frame-timing harness for `buildRows`, run manually (`node test/bench.ts`) |
 
 Rendering is kept pure (`render.ts`) so it can be asserted on without a
